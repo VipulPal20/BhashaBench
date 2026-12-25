@@ -1,0 +1,11 @@
+{
+  "instruction": "Read the code in this image. Convert all digits to ASCII. Keep leading zeros, remove spaces and return a string.",
+  "modality": "image",
+  "patterns": {
+    "digits": "[0-9]{4,8}"
+  },
+  "fields": [
+    "digits"
+  ],
+  "version": "1.0"
+}
