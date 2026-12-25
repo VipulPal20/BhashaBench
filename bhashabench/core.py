@@ -1,4 +1,5 @@
 """Data-only pack loader and deterministic extraction scoring."""
+import base64
 import hashlib
 import json
 import re
@@ -58,6 +59,17 @@ def load(folder):
     for number, line in enumerate(data.splitlines(), 1):
         row = json.loads(line, object_pairs_hook=unique)
         gold = row["expected"]
+        if spec.get("modality", "text") not in ("text", "image"):
+            raise ValueError("unsupported modality")
+        if spec.get("modality") == "image":
+            data_bytes = base64.b64decode(row["image"], validate=True)
+            if not (data_bytes.startswith(bytes.fromhex("89504e470d0a1a0a0000000d49484452"))
+                    and data_bytes.endswith(bytes.fromhex("49454e44ae426082"))):
+                raise ValueError(f"expected a PNG at line {number}")
+        elif "image" in row:
+            raise ValueError("image requires an image pack")
+        if not isinstance(row.get("group", ""), str):
+            raise ValueError("group must be a string")
         if not (isinstance(row["id"], str) and row["id"].strip() and row["id"] not in seen
                 and isinstance(row["input"], str) and row["input"].strip()
                 and isinstance(gold, dict) and gold.keys() == set(fields)

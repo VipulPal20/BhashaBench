@@ -51,11 +51,14 @@ def compare(args, folder, spec, rows, digest, evaluate):
                 tag = name[7:]
                 model_digest = installed_digest(tag, args.timeout)
 
-                def predict(text, model=tag):
-                    return ollama.generate(model, prompt(spec, text), args.timeout)
+                def predict(text, image=None, model=tag):
+                    return ollama.generate(model, prompt(spec, text), args.timeout, image)
 
             if args.warmup:
-                predict(rows[0]["input"])
+                if "image" in rows[0]:
+                    predict(rows[0]["input"], rows[0]["image"])
+                else:
+                    predict(rows[0]["input"])
             run = evaluate(spec, rows, predict)
             if model_digest and installed_digest(tag, args.timeout) != model_digest:
                 raise RuntimeError("model digest changed during run")

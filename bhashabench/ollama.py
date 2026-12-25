@@ -6,7 +6,7 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 
-def generate(model: str, prompt: str, timeout: float) -> str:
+def generate(model: str, prompt: str, timeout: float, image=None) -> str:
     """Return raw model text so that the grader sees malformed predictions too."""
     payload = {
         "model": model,
@@ -15,6 +15,9 @@ def generate(model: str, prompt: str, timeout: float) -> str:
         "format": "json",
         "options": {"temperature": 0},
     }
+    if image is not None:
+        payload["images"] = [image]
+        payload["options"]["num_predict"] = 160
     request = Request(
         "http://127.0.0.1:11434/api/generate",
         data=json.dumps(payload).encode("utf-8"),

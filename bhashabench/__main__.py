@@ -1,4 +1,5 @@
 import argparse
+from collections import Counter
 import json
 import math
 import re
@@ -16,12 +17,34 @@ def evaluate(spec, rows, predict):
     results = []
     for row in rows:
         start = perf_counter()
-        raw = predict(row["input"])
+        raw = predict(row["input"], row["image"]) if "image" in row else predict(row["input"])
         elapsed = round((perf_counter() - start) * 1000, 3)
         score = grade(raw, spec, row["expected"])
-        results.append({**row, "raw": raw, "ms": elapsed, **score})
+        results.append({**{k: v for k, v in row.items() if k != "image"}, "raw": raw, "ms": elapsed, **score})
     passed = sum(r["status"] == "pass" for r in results)
-    return dict(total=len(rows), passed=passed, accuracy=passed / len(rows),
+    reasons = Counter()
+    groups = {}
+    for result in results:
+        group = groups.setdefault(result.get("group", "all"), {"passed": 0, "total": 0})
+        group["total"] += 1
+        group["passed"] += not result["wrong"]
+        if result["status"] == "invalid_json_or_schema":
+            reasons["invalid_json_or_schema"] += 1
+        elif result["wrong"]:
+            predicted = json.loads(result["raw"])
+            for key in result["wrong"]:
+                value = predicted[key]
+                gold = result["expected"][key]
+                if not value.strip():
+                    reason = "empty"
+                elif gold.startswith("0") and value == gold.lstrip("0"):
+                    reason = "leading_zero_lost"
+                elif key in spec["patterns"] and not re.fullmatch(spec["patterns"][key], value):
+                    reason = "format"
+                else:
+                    reason = "wrong_value"
+                reasons[f"{key}.{reason}"] += 1
+    return dict(failures=dict(reasons.most_common()), groups=groups, total=len(rows), passed=passed, accuracy=passed / len(rows),
                 field_accuracy={k: mean(k not in r["wrong"] for r in results) for k in spec["fields"]},
                 mean_ms=mean(r["ms"] for r in results), results=results)
 
@@ -60,8 +83,8 @@ def main(argv=None):
         if args.model == "baseline" and folder.resolve() == (PACKS / "hinglish-address").resolve():
             predict = baseline.extract
         elif args.model.startswith("ollama:") and args.model[7:].strip():
-            def predict(text):
-                return ollama.generate(args.model[7:], prompt(spec, text), args.timeout)
+            def predict(text, image=None):
+                return ollama.generate(args.model[7:], prompt(spec, text), args.timeout, image)
         else:
             parser.error("use ollama:MODEL or baseline for the bundled address pack")
         slug = re.sub(r"[^a-zA-Z0-9_-]", "_", args.model)
@@ -78,6 +101,8 @@ def main(argv=None):
               f" | mean {report['mean_ms']:.2f} ms")
         for name, value in report["field_accuracy"].items():
             print(f"  {name:<16} {value:.1%}")
+        print("Failure counts", report["failures"])
+        print("Group results", report["groups"])
         for result in report["results"]:
             if result["wrong"]:
                 print(result["id"], result["status"], ", ".join(result["wrong"]))
