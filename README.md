@@ -60,3 +60,13 @@ Copy bhashabench/packs/hinglish-address to a new folder. Update pack.json with a
 2. v0.2 adds paired Ollama evaluation, run metadata and manual CPU benchmarking. Collect independently reviewed held-out addresses before comparing model quality.
 3. v0.3 adds image inputs, digit and invoice packs, and automated failure analysis.
 4. Add opt-in cloud adapters, paired regression reports and a public contribution guide before publication.
+
+## Character errors and plain digit OCR
+
+Run **Actions → Plain digit OCR** for a five-image check (one per script) or choose all 50. Import the extracted plain.json into the [hosted explorer](https://vipulpal20.github.io/BhashaBench/). The workflow uses a standard public CPU runner and keeps the artifact for one day.
+
+    python -m bhashabench run --pack indic-digits --model ollama:moondream:1.8b --plain-digits --limit 5
+
+Plain mode asks for ASCII digits without a JSON constraint. Its threshold uses exact bare strings after trimming. The ordinary accuracy and field scores still measure strict JSON extraction. Compare runs on the same IDs and pack hash. A five-case check cannot establish script-level performance.
+
+CER is the sum of field-level Levenshtein distances divided by the total number of reference characters on comparable cases. It uses literal Unicode code points and can exceed 100%. Schema-valid string fields count, including empty strings. In the digit pack, a standalone ASCII digit sequence also counts even when it fails JSON validation. Prose and ambiguous malformed responses are excluded. Always read coverage alongside CER. Zero coverage yields null in JSON and N/A on screen. Invoice CER measures the three extracted values only.
