@@ -18,7 +18,7 @@ class Benchmark(unittest.TestCase):
         return grade(json.dumps(self.gold | updates), self.spec, self.gold)
 
     def test_gold(self):
-        self.assertEqual(len(self.rows), 20)
+        self.assertIn(len(self.rows), (20, 50))
         answers = iter(json.dumps(r["expected"]) for r in self.rows)
         self.assertEqual(evaluate(self.spec, self.rows, lambda _: next(answers))["accuracy"], 1)
 
@@ -50,7 +50,7 @@ class Benchmark(unittest.TestCase):
             args = ["run", "--model", "ollama:test", "--out", str(out), "--min-accuracy", ".5"]
             self.assertEqual(main(args), 1)
             self.assertEqual(json.loads(out.read_text(encoding="utf8"))["passed"], 0)
-            self.assertEqual(generate.call_count, 20)
+            self.assertEqual(generate.call_count, len(self.rows))
             self.assertNotIn("Uttar Pradesh", generate.call_args_list[0].args[1])
             generate.side_effect = RuntimeError("offline")
             self.assertEqual(main(args[:3]), 2)

@@ -27,13 +27,13 @@ class Comparison(unittest.TestCase):
         generate.side_effect = ["warmup", "{}", *answers[1:], "warmup", answers[0], "bad", *answers[2:]]
         self.assertEqual(main(self.args + ["--warmup", "--min-accuracy", "1"]), 1)
         a, b = self.report()["runs"]
-        self.assertEqual([a["passed"], b["passed"], b["invalid"]], [19, 19, 1])
+        self.assertEqual([a["passed"], b["passed"], b["invalid"]], [len(self.rows)-1, len(self.rows)-1, 1])
         self.assertEqual(b["gained"], [self.rows[0]["id"]])
         self.assertEqual(b["lost"], [self.rows[1]["id"]])
         prompts = [call.args[1] for call in generate.call_args_list]
-        self.assertEqual(prompts[:21], prompts[21:])
+        self.assertEqual(prompts[:len(self.rows)+1], prompts[len(self.rows)+1:])
         self.assertEqual(main(self.args), 2)
-        self.assertEqual(generate.call_count, 42)
+        self.assertEqual(generate.call_count, 2*(len(self.rows)+1))
 
     @patch("bhashabench.compare.installed_digest", side_effect=OSError("offline"))
     def test_partial(self, digest, _):
