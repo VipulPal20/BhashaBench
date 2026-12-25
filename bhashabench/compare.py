@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from statistics import median
 from urllib.request import urlopen
 
-from . import __version__, baseline, ollama
+from . import __version__, baseline, ollama, gemini
 from .core import PACKS, prompt
 
 
@@ -26,7 +26,7 @@ def compare(args, folder, spec, rows, digest, evaluate):
         raise ValueError("provide at least two different comma-separated models")
     bundled = folder.resolve() == (PACKS / "hinglish-address").resolve()
     for name in names:
-        if name == "baseline" and bundled:
+        if name == gemini.NAME or (name == "baseline" and bundled):
             continue
         if not name.startswith("ollama:") or not name[7:].strip():
             raise ValueError(f"unsupported model {name!r} for this pack")
@@ -47,6 +47,8 @@ def compare(args, folder, spec, rows, digest, evaluate):
             model_digest = None
             if name == "baseline":
                 predict = baseline.extract
+            elif name == gemini.NAME:
+                predict = gemini.Predictor(spec, args.timeout)
             else:
                 tag = name[7:]
                 model_digest = installed_digest(tag, args.timeout)
@@ -60,6 +62,8 @@ def compare(args, folder, spec, rows, digest, evaluate):
                 else:
                     predict(rows[0]["input"])
             run = evaluate(spec, rows, predict)
+            if isinstance(predict, gemini.Predictor):
+                run.update(provider_version=predict.version, response_schema=True)
             if model_digest and installed_digest(tag, args.timeout) != model_digest:
                 raise RuntimeError("model digest changed during run")
         except (RuntimeError, OSError, ValueError, KeyError, TypeError) as exc:

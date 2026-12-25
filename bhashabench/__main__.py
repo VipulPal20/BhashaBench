@@ -8,7 +8,7 @@ from pathlib import Path
 from statistics import mean
 from time import perf_counter
 
-from . import __version__, baseline, ollama
+from . import __version__, baseline, ollama, gemini
 from .compare import compare
 from .metrics import diagnostics
 from .core import PACKS, grade, load, prompt
@@ -17,6 +17,8 @@ from .core import PACKS, grade, load, prompt
 def evaluate(spec, rows, predict):
     results = []
     for row in rows:
+        if isinstance(predict, gemini.Predictor):
+            predict.ready()
         start = perf_counter()
         raw = predict(row["input"], row["image"]) if "image" in row else predict(row["input"])
         elapsed = round((perf_counter() - start) * 1000, 3)
@@ -59,12 +61,12 @@ def main(argv=None):
     run.add_argument("--plain-digits", action="store_true", help="Request a bare digit string from Ollama")
     run.add_argument("--limit", type=int, help="Score the first N rows for a quick check")
     multi = commands.add_parser("compare", help="Evaluate models on the same ordered samples")
-    multi.add_argument("--models", required=True, help="Comma-separated baseline and/or ollama:TAG names")
+    multi.add_argument("--models", required=True, help="Comma-separated baseline, ollama:TAG or gemini:gemini-3.1-flash-lite")
     multi.add_argument("--hardware", default="unspecified", help="CPU/GPU and memory description")
     multi.add_argument("--warmup", action="store_true", help="Repeat the first input once before timing")
     for sub in (check, run, multi):
         sub.add_argument("--pack", default="hinglish-address", help="Bundled pack name or directory")
-    run.add_argument("--model", default="baseline", help="baseline or ollama:MODEL")
+    run.add_argument("--model", default="baseline", help=f"baseline, ollama:MODEL or {gemini.NAME}")
     for sub in (run, multi):
         sub.add_argument("--timeout", default=120., type=float)
         sub.add_argument("--min-accuracy", type=float, default=0.)
@@ -91,13 +93,17 @@ def main(argv=None):
             parser.error("--plain-digits requires a digit image pack")
         if args.model == "baseline" and folder.resolve() == (PACKS / "hinglish-address").resolve():
             predict = baseline.extract
+        elif args.model == gemini.NAME:
+            if args.plain_digits:
+                parser.error("Gemini runs require structured mode")
+            predict = gemini.Predictor(spec, args.timeout)
         elif args.model.startswith("ollama:") and args.model[7:].strip():
             def predict(text, image=None):
                 if args.plain_digits:
                     return ollama.generate(args.model[7:], "Read the number. Return only ASCII digits without spaces. Preserve leading zeros.", args.timeout, image, plain=True)
                 return ollama.generate(args.model[7:], prompt(spec, text), args.timeout, image)
         else:
-            parser.error("use ollama:MODEL or baseline for the bundled address pack")
+            parser.error("use gemini:gemini-3.1-flash-lite, ollama:MODEL or baseline for the bundled address pack")
         slug = re.sub(r"[^a-zA-Z0-9_-]", "_", args.model)
         if args.plain_digits:
             slug += "-plain"
@@ -111,6 +117,8 @@ def main(argv=None):
             for result in report["results"]:
                 result["transcription_exact"] = result["raw"].strip() == result["expected"]["digits"]
             report["transcription_passed"] = sum(r["transcription_exact"] for r in report["results"])
+        if isinstance(predict, gemini.Predictor):
+            report.update(provider_version=predict.version, response_schema=True)
         report.update(mode="plain-digits" if args.plain_digits else "structured", engine=__version__, model=args.model, pack=folder.name,
                       pack_version=spec["version"], sha256=digest)
         out.parent.mkdir(parents=True, exist_ok=True)
