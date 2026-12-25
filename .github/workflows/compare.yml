@@ -1,0 +1,35 @@
+name: Live model comparison
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    services:
+      ollama:
+        image: ollama/ollama:0.6.8
+        ports:
+          - 11434:11434
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m unittest discover
+      - name: Pull both model sizes
+        run: |
+          curl -fsS --retry 5 --retry-connrefused http://localhost:11434/api/version
+          for tag in qwen2.5:0.5b qwen2.5:1.5b; do
+            curl -fsS --retry 2 http://localhost:11434/api/pull -d "{\"model\":\"$tag\",\"stream\":false}"
+          done
+      - name: Compare 20 synthetic addresses
+        run: |
+          python -u -m bhashabench compare --models baseline,ollama:qwen2.5:0.5b,ollama:qwen2.5:1.5b --warmup --hardware "$(lscpu | grep 'Model name' | head -1), $(nproc) CPUs, $(free -m | awk '/Mem:/{print $2}') MiB RAM" | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: comparison
+          path: reports/comparison.json
+          if-no-files-found: error
