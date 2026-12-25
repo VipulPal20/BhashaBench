@@ -54,6 +54,7 @@ function choose(k,index=0){
   $('filter').value='All';$('search').value='';$('list').scrollTop=0;render();
 }
 function render(id){
+  showRanks();
   const cases=pack.rows.map(r=>({...r,...grade(r,run.raw[r.id],pack.spec)}));
   $('metrics').textContent=diagnostic(cases,pack.spec);
   const passed=cases.filter(r=>r.status==='Passed').length;
@@ -93,13 +94,13 @@ function importReport(report){
   const p=data[report.pack];
   if(!Object.hasOwn(data,report.pack)||report.sha256!==p.digest)throw Error('Pack or version mismatch. Use a report from the current 50-case pack.');
   const incoming=(report.runs||[report]).map(x=>{
-    const raw=Object.create(null);
+    const raw=Object.create(null),times=Object.create(null);
     for(const r of x.results){
       if(!p.rows.some(row=>row.id===r.id)||typeof r.raw!=='string'||Object.hasOwn(raw,r.id))throw Error('Invalid or duplicate prediction.');
-      raw[r.id]=r.raw;
+      raw[r.id]=r.raw;times[r.id]=r.ms;
     }
     if(!Object.keys(raw).length)throw Error('No predictions in this file.');
-    return {plain:report.mode==='plain-digits',name:'Imported · '+String(x.model||'run'),raw};
+    return {times,plain:report.mode==='plain-digits',name:'Imported · '+String(x.model||'run'),raw};
   });
   if(!incoming.length)throw Error('No completed runs in this report.');
   const list=sessions[report.pack],idx=list.length;list.push(...incoming);choose(report.pack,idx);
@@ -125,7 +126,7 @@ $('apply').onclick=()=>{
   $('source').selectedIndex=runs.indexOf(run);$('filter').value='All';$('modal').close();render(id);
 };
 $('download').onclick=()=>{
-  const results=pack.rows.filter(r=>Object.hasOwn(run.raw,r.id)).map(r=>({id:r.id,raw:run.raw[r.id],...grade(r,run.raw[r.id],pack.spec)}));
+  const results=pack.rows.filter(r=>Object.hasOwn(run.raw,r.id)).map(r=>({id:r.id,raw:run.raw[r.id],ms:run.times?.[r.id],...grade(r,run.raw[r.id],pack.spec)}));
   const blob=new Blob([JSON.stringify({pack:key,sha256:pack.digest,model:run.name,mode:run.plain?'plain-digits':'structured',results},null,2)],{type:'application/json'});
   const a=el('a','');a.href=URL.createObjectURL(blob);a.download=key+'-scores.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 };
