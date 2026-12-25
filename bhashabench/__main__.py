@@ -1,0 +1,83 @@
+import argparse
+import json
+import math
+import re
+import sys
+from pathlib import Path
+from statistics import mean
+from time import perf_counter
+
+from . import __version__, baseline, ollama
+from .core import PACKS, grade, load, prompt
+
+
+def evaluate(spec, rows, predict):
+    results = []
+    for row in rows:
+        start = perf_counter()
+        raw = predict(row["input"])
+        elapsed = round((perf_counter() - start) * 1000, 3)
+        score = grade(raw, spec, row["expected"])
+        results.append({**row, "raw": raw, "ms": elapsed, **score})
+    passed = sum(r["status"] == "pass" for r in results)
+    return dict(total=len(rows), passed=passed, accuracy=passed / len(rows),
+                field_accuracy={k: mean(k not in r["wrong"] for r in results) for k in spec["fields"]},
+                mean_ms=mean(r["ms"] for r in results), results=results)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog="bhashabench")
+    parser.add_argument("--version", action="version", version=__version__)
+    commands = parser.add_subparsers(required=True, dest="command")
+    check = commands.add_parser("validate", help="Check pack and labels")
+    run = commands.add_parser("run", help="Score predictions and save a JSON report")
+    for sub in (check, run):
+        sub.add_argument("--pack", default="hinglish-address", help="Bundled pack name or directory")
+    run.add_argument("--model", default="baseline", help="baseline or ollama:MODEL")
+    run.add_argument("--timeout", default=120., type=float)
+    run.add_argument("--min-accuracy", type=float, default=0.)
+    run.add_argument("--out", type=Path, help="New report filename")
+    args = parser.parse_args(argv)
+    try:
+        folder = PACKS / args.pack
+        if not folder.is_dir():
+            folder = Path(args.pack)
+        spec, rows, digest = load(folder)
+        print(f"{folder.name} v{spec['version']} | {len(rows)} samples | {digest[:12]}")
+        if args.command == "validate":
+            return 0
+        if not 0 <= args.min_accuracy <= 1 or not 0 < args.timeout < math.inf:
+            parser.error("accuracy must be 0..1 and timeout must be finite and positive")
+        if args.model == "baseline" and folder.resolve() == (PACKS / "hinglish-address").resolve():
+            predict = baseline.extract
+        elif args.model.startswith("ollama:") and args.model[7:].strip():
+            def predict(text):
+                return ollama.generate(args.model[7:], prompt(spec, text), args.timeout)
+        else:
+            parser.error("use ollama:MODEL or baseline for the bundled address pack")
+        slug = re.sub(r"[^a-zA-Z0-9_-]", "_", args.model)
+        out = args.out or Path("reports") / f"{folder.name}-{slug}.json"
+        if args.out and out.exists():
+            parser.error("--out must be a new file")
+        report = evaluate(spec, rows, predict)
+        report.update(engine=__version__, model=args.model, pack=folder.name,
+                      pack_version=spec["version"], sha256=digest)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        with out.open("x" if args.out else "w", encoding="utf-8") as file:
+            json.dump(report, file, indent=2, ensure_ascii=False)
+        print(f"{args.model} | exact {report['passed']}/{len(rows)} ({report['accuracy']:.1%})"
+              f" | mean {report['mean_ms']:.2f} ms")
+        for name, value in report["field_accuracy"].items():
+            print(f"  {name:<16} {value:.1%}")
+        for result in report["results"]:
+            if result["wrong"]:
+                print(result["id"], result["status"], ", ".join(result["wrong"]))
+        print(f"Report saved to {out}")
+        return int(report["accuracy"] < args.min_accuracy)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, RuntimeError, re.error) as exc:
+        print(f"Benchmark aborted: {exc}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())
