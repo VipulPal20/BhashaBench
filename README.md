@@ -1,4 +1,4 @@
-# BhashaBench 0.1
+# BhashaBench 0.2
 
 Evaluate structured address extraction on 20 synthetic Hinglish messages. Python 3.10+ with no runtime dependencies. From the extracted project root run
 
@@ -11,6 +11,20 @@ With a local Ollama server and an installed model, substitute the exact tag show
     python -m bhashabench run --model ollama:gemma3 --timeout 120 --min-accuracy 0.8
 
 Optional installation with pip install . provides the bhashabench command and requires setuptools at build time. The source commands work offline.
+
+## Compare models
+
+Install Ollama, start its local service and pull the two tags below. Run from the project root.
+
+    ollama pull qwen2.5:0.5b
+    ollama pull qwen2.5:1.5b
+    python -m bhashabench compare --models baseline,ollama:qwen2.5:0.5b,ollama:qwen2.5:1.5b --warmup --out reports/trial.json
+
+Or select **Actions → Live model comparison → Run workflow** on GitHub. This manual job downloads both models on a Linux CPU runner, runs the bundled synthetic pack and saves the comparison artifact. Regular CI does not download models.
+
+Models run sequentially in the given order. Each sees the same sample inputs. The first entry is the reference. Gained and lost IDs show which full addresses changed from wrong to right or right to wrong. Invalid counts cover malformed JSON and schema errors. The optional warm-up repeats the first sample once outside the timing window. Prompt caching may affect its latency. Use --hardware to describe your machine.
+
+The default comparison report is reports/comparison.json. Choose a fresh --out for every run. It includes model digests, pack and prompt hashes, per-case predictions, field accuracy, mean and median latency, and environment details. A missing or changed model makes the report incomplete and returns exit code 2. Only completed runs get scores. Exit code 1 means at least one completed model fell below --min-accuracy in a complete comparison.
 
 ## Reading a run
 
@@ -27,6 +41,6 @@ Copy bhashabench/packs/hinglish-address to a new folder. Update pack.json with a
 ## Release plan
 
 1. v0.1 ships the address pack, offline baseline, local Ollama adapter, JSON reports and CI workflow.
-2. Verify a live local model and record its digest, hardware, warm-up procedure and pack hash. Collect independently reviewed held-out addresses before comparing model quality.
+2. v0.2 adds paired Ollama evaluation, run metadata and manual CPU benchmarking. Collect independently reviewed held-out addresses before comparing model quality.
 3. Add image inputs, synthetic digit and invoice packs, and tests for ambiguous totals and dates.
 4. Add opt-in cloud adapters, paired regression reports and a public contribution guide before publication.
