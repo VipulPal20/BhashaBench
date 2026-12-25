@@ -1,4 +1,4 @@
-# BhashaBench 0.3
+# BhashaBench 0.4
 
 Evaluate structured address extraction on 150 synthetic cases across three packs. Python 3.10+ with no runtime dependencies. From the extracted project root run
 
@@ -59,7 +59,7 @@ Copy bhashabench/packs/hinglish-address to a new folder. Update pack.json with a
 1. v0.1 ships the address pack, offline baseline, local Ollama adapter, JSON reports and CI workflow.
 2. v0.2 adds paired Ollama evaluation, run metadata and manual CPU benchmarking. Collect independently reviewed held-out addresses before comparing model quality.
 3. v0.3 adds image inputs, digit and invoice packs, and automated failure analysis.
-4. Add opt-in cloud adapters, paired regression reports and a public contribution guide before publication.
+4. v0.4 adds optional Gemini inference and browser-side rankings.
 
 ## Character errors and plain digit OCR
 
@@ -70,3 +70,18 @@ Run **Actions → Plain digit OCR** for a five-image check (one per script) or c
 Plain mode asks for ASCII digits without a JSON constraint. Its threshold uses exact bare strings after trimming. The ordinary accuracy and field scores still measure strict JSON extraction. Compare runs on the same IDs and pack hash. A five-case check cannot establish script-level performance.
 
 CER is the sum of field-level Levenshtein distances divided by the total number of reference characters on comparable cases. It uses literal Unicode code points and can exceed 100%. Schema-valid string fields count, including empty strings. In the digit pack, a standalone ASCII digit sequence also counts even when it fails JSON validation. Prose and ambiguous malformed responses are excluded. Always read coverage alongside CER. Zero coverage yields null in JSON and N/A on screen. Invoice CER measures the three extracted values only.
+
+## Gemini and leaderboard
+
+Use a Gemini API key from a verified unbilled project. The client cannot check your billing tier. Cloud calls send prompts and optional PNGs to Google. Use only synthetic or approved public inputs. Avoid sensitive data. Do not paste keys into the public web app or commit them.
+
+For GitHub Actions, create the repository secret GEMINI_API_KEY and select **Gemini benchmark → Run workflow** on main. Confirm the unbilled project and start with one case. The job supports 1, 5 or 50 synthetic examples. Extract gemini.json from the one-day artifact and import it into the hosted explorer. The workflow is manual. It makes no automatic retries.
+
+For local runs, set GEMINI_API_KEY in the process environment and run
+
+    python -m bhashabench run --model gemini:gemini-3.1-flash-lite --pack indic-digits --limit 1
+    python -m bhashabench compare --models baseline,gemini:gemini-3.1-flash-lite
+
+Comparison runs use the full pack. Warm-up adds one request per model. Gemini requests use a JSON schema and at least 13 seconds between starts per predictor. Pacing is excluded from latency. Quotas vary. A quota error stops that model. Gemini uses schema-constrained generation while Ollama uses JSON mode, so rankings measure each configured pipeline. Latencies include provider and hardware differences.
+
+The leaderboard recalculates exact scores on the selected report's case IDs. A full run can be rescored on a selected subset. Reports missing an ID, using another pack hash or using a different mode do not qualify. Imported files remain local to your browser tab. Results are user-supplied and unverified.
