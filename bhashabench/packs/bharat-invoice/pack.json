@@ -1,0 +1,15 @@
+{
+  "instruction": "Extract invoice_id including IN-, date (printed day/month/year, return YYYY-MM-DD), and final total after discount and tax in rupees. Use ASCII digits and strings. Keep two decimals with no currency or separators.",
+  "modality": "image",
+  "patterns": {
+    "date": "[0-9]{4}-[0-9]{2}-[0-9]{2}",
+    "total": "[0-9]+[.][0-9]{2}",
+    "invoice_id": "IN-[0-9]{4}"
+  },
+  "fields": [
+    "invoice_id",
+    "date",
+    "total"
+  ],
+  "version": "1.0"
+}
