@@ -10,6 +10,7 @@ from time import perf_counter
 
 from . import __version__, baseline, ollama
 from .compare import compare
+from .metrics import diagnostics
 from .core import PACKS, grade, load, prompt
 
 
@@ -44,7 +45,7 @@ def evaluate(spec, rows, predict):
                 else:
                     reason = "wrong_value"
                 reasons[f"{key}.{reason}"] += 1
-    return dict(failures=dict(reasons.most_common()), groups=groups, total=len(rows), passed=passed, accuracy=passed / len(rows),
+    return dict(diagnostics=diagnostics(results, spec["fields"]), failures=dict(reasons.most_common()), groups=groups, total=len(rows), passed=passed, accuracy=passed / len(rows),
                 field_accuracy={k: mean(k not in r["wrong"] for r in results) for k in spec["fields"]},
                 mean_ms=mean(r["ms"] for r in results), results=results)
 
@@ -55,6 +56,8 @@ def main(argv=None):
     commands = parser.add_subparsers(required=True, dest="command")
     check = commands.add_parser("validate", help="Check pack and labels")
     run = commands.add_parser("run", help="Score predictions and save a JSON report")
+    run.add_argument("--plain-digits", action="store_true", help="Request a bare digit string from Ollama")
+    run.add_argument("--limit", type=int, help="Score the first N rows for a quick check")
     multi = commands.add_parser("compare", help="Evaluate models on the same ordered samples")
     multi.add_argument("--models", required=True, help="Comma-separated baseline and/or ollama:TAG names")
     multi.add_argument("--hardware", default="unspecified", help="CPU/GPU and memory description")
@@ -80,19 +83,35 @@ def main(argv=None):
             parser.error("accuracy must be 0..1 and timeout must be finite and positive")
         if args.command == "compare":
             return compare(args, folder, spec, rows, digest, evaluate)
+        if args.limit is not None:
+            if not 1 <= args.limit <= len(rows):
+                parser.error("limit must be between 1 and the pack size")
+            rows = rows[:args.limit]
+        if args.plain_digits and (spec["fields"] != ["digits"] or spec.get("modality") != "image"):
+            parser.error("--plain-digits requires a digit image pack")
         if args.model == "baseline" and folder.resolve() == (PACKS / "hinglish-address").resolve():
             predict = baseline.extract
         elif args.model.startswith("ollama:") and args.model[7:].strip():
             def predict(text, image=None):
+                if args.plain_digits:
+                    return ollama.generate(args.model[7:], "Read the number. Return only ASCII digits without spaces. Preserve leading zeros.", args.timeout, image, plain=True)
                 return ollama.generate(args.model[7:], prompt(spec, text), args.timeout, image)
         else:
             parser.error("use ollama:MODEL or baseline for the bundled address pack")
         slug = re.sub(r"[^a-zA-Z0-9_-]", "_", args.model)
+        if args.plain_digits:
+            slug += "-plain"
+        if args.limit:
+            slug += f"-first{args.limit}"
         out = args.out or Path("reports") / f"{folder.name}-{slug}.json"
         if args.out and out.exists():
             parser.error("--out must be a new file")
         report = evaluate(spec, rows, predict)
-        report.update(engine=__version__, model=args.model, pack=folder.name,
+        if args.plain_digits:
+            for result in report["results"]:
+                result["transcription_exact"] = result["raw"].strip() == result["expected"]["digits"]
+            report["transcription_passed"] = sum(r["transcription_exact"] for r in report["results"])
+        report.update(mode="plain-digits" if args.plain_digits else "structured", engine=__version__, model=args.model, pack=folder.name,
                       pack_version=spec["version"], sha256=digest)
         out.parent.mkdir(parents=True, exist_ok=True)
         with out.open("x" if args.out else "w", encoding="utf-8") as file:
@@ -101,13 +120,18 @@ def main(argv=None):
               f" | mean {report['mean_ms']:.2f} ms")
         for name, value in report["field_accuracy"].items():
             print(f"  {name:<16} {value:.1%}")
+        metrics = report["diagnostics"]
+        cer = "N/A" if metrics["cer"] is None else f"{metrics['cer']:.2%}"
+        print(f"Schema compliant {metrics['schema_valid']}/{len(rows)} | CER {cer} on {metrics['comparable']}/{len(rows)} comparable rows")
+        if args.plain_digits:
+            print(f"Plain transcription exact {report['transcription_passed']}/{len(rows)}")
         print("Failure counts", report["failures"])
         print("Group results", report["groups"])
         for result in report["results"]:
             if result["wrong"]:
                 print(result["id"], result["status"], ", ".join(result["wrong"]))
         print(f"Report saved to {out}")
-        return int(report["accuracy"] < args.min_accuracy)
+        return int(report.get("transcription_passed", report["passed"]) / len(rows) < args.min_accuracy)
     except (OSError, ValueError, KeyError, TypeError, AttributeError, RuntimeError, re.error) as exc:
         print(f"Benchmark aborted: {exc}", file=sys.stderr)
         return 2
