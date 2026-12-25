@@ -13,6 +13,7 @@
 <div id="error" role="alert"></div>
 <div class="packs" id="packs"></div>
 <div class="bar"><select id="source" aria-label="Prediction source"></select><div class="grow"></div><strong id="score">Loading cases…</strong><div class="track"><div id="fill"></div></div><small id="detail"></small></div>
+<div id="metrics" style="margin:0 0 16px;color:#155e54;font-size:14px" aria-live="polite"></div>
 <section><aside><div class="filters"><input id="search" type="search" placeholder="Search cases" aria-label="Search cases"><select id="filter" aria-label="Filter by result"><option>All</option><option>Failed</option><option>Passed</option><option>Unscored</option></select></div><div id="list"></div></aside>
 <article><div id="empty" hidden>No matching cases. Change the search or filter.</div><div id="caseView" hidden>
 <div class="spread"><h2 id="caseTitle"></h2><div class="arrows"><button id="prev" aria-label="Previous case">←</button> <button id="next" aria-label="Next case">→</button></div></div>
@@ -22,6 +23,6 @@
 <div class="actions"><button id="edit" class="primary">Try a prediction</button><button id="download">Export scores ↓</button></div>
 <small id="note"></small></div></article></section>
 <footer class="spread"><span>Import a BhashaBench run or comparison JSON. Files stay in this browser tab.</span><a href="https://github.com/VipulPal20/BhashaBench/actions">Run a cloud benchmark ↗</a></footer>
-<dialog id="modal"><div class="spread"><h2>Try a prediction</h2><button id="closeBtn">Close</button></div><p id="instruction"></p><textarea id="raw" rows="8" aria-label="JSON prediction"></textarea><button id="apply" class="primary">Score prediction</button><p>Edits go to your manual session and clear on reload.</p></dialog>
-<script src="app.js"></script>
+<dialog id="modal"><div class="spread"><h2>Try a prediction</h2><button id="closeBtn">Close</button></div><p id="instruction"></p><textarea id="raw" rows="8" aria-label="Prediction"></textarea><button id="apply" class="primary">Score prediction</button><p>Edits go to your manual session and clear on reload.</p></dialog>
+<script src="app.js?v=4"></script>
 </main></html>

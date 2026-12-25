@@ -5,6 +5,35 @@ const labels={'hinglish-address':['अ','Hinglish addresses','Text'],'indic-digi
 let data,key,pack,runs,run,current,visible;
 const sessions={};
 const norm=s=>s.normalize('NFC').trim().replace(/\s+/gu,' ').toLowerCase();
+function distance(a,b){
+  const ref=Array.from(a);
+  let prev=Array.from({length:ref.length+1},(_,i)=>i);
+  for(const ch of b){
+    const next=[prev[0]+1];
+    ref.forEach((c,j)=>next.push(Math.min(prev[j+1]+1,next[j]+1,prev[j]+Number(c!==ch))));
+    prev=next;
+  }
+  return prev[ref.length];
+}
+function diagnostic(cases,spec){
+  let valid=0,covered=0,edits=0,chars=0,plain=0,count=0;
+  for(const row of cases){
+    if(row.status==='Unscored')continue;
+    count++;
+    const bare=spec.fields.length===1&&spec.fields[0]==='digits';
+    const raw=run.raw[row.id].trim();
+    if(bare&&raw===row.expected.digits)plain++;
+    if(!row.invalid)valid++;
+    else if(!bare||!/^\d+$/.test(raw))continue;
+    covered++;
+    for(const k of spec.fields){
+      edits+=distance(row.expected[k],row.invalid?raw:row.values[k]);
+      chars+=Array.from(row.expected[k]).length;
+    }
+  }
+  const cer=chars?(100*edits/chars).toFixed(2)+'%':'N/A';
+  return count?'Schema valid '+valid+'/'+count+' · Character error rate '+cer+' · Coverage '+covered+'/'+count+(run.plain?' · Bare digits exact '+plain+'/'+count:''):'';
+}
 function grade(row,raw,spec){
   if(raw===undefined)return {status:'Unscored',values:{}};
   let values;
@@ -26,6 +55,7 @@ function choose(k,index=0){
 }
 function render(id){
   const cases=pack.rows.map(r=>({...r,...grade(r,run.raw[r.id],pack.spec)}));
+  $('metrics').textContent=diagnostic(cases,pack.spec);
   const passed=cases.filter(r=>r.status==='Passed').length;
   const count=cases.filter(r=>r.status!=='Unscored').length;
   $('score').textContent=count?passed+' / '+count+' exact ('+(passed*100/count).toFixed(1)+'%)':'No predictions yet';
@@ -69,7 +99,7 @@ function importReport(report){
       raw[r.id]=r.raw;
     }
     if(!Object.keys(raw).length)throw Error('No predictions in this file.');
-    return {name:'Imported · '+String(x.model||'run'),raw};
+    return {plain:report.mode==='plain-digits',name:'Imported · '+String(x.model||'run'),raw};
   });
   if(!incoming.length)throw Error('No completed runs in this report.');
   const list=sessions[report.pack],idx=list.length;list.push(...incoming);choose(report.pack,idx);
@@ -85,7 +115,7 @@ $('filter').onchange=$('search').oninput=()=>render();
 $('prev').onclick=()=>show(visible.indexOf(current)-1);
 $('next').onclick=()=>show(visible.indexOf(current)+1);
 $('edit').onclick=()=>{
-  $('instruction').textContent=pack.spec.instruction;
+  $('instruction').textContent=pack.spec.instruction+(key==='indic-digits'?' Bare digits count toward character error rate. Strict scoring requires a JSON object with the digits key.':'');
   $('raw').value=run.raw[current.id]??JSON.stringify(Object.fromEntries(pack.spec.fields.map(k=>[k,''])),null,2);
   $('modal').showModal();
 };
@@ -96,7 +126,7 @@ $('apply').onclick=()=>{
 };
 $('download').onclick=()=>{
   const results=pack.rows.filter(r=>Object.hasOwn(run.raw,r.id)).map(r=>({id:r.id,raw:run.raw[r.id],...grade(r,run.raw[r.id],pack.spec)}));
-  const blob=new Blob([JSON.stringify({pack:key,sha256:pack.digest,model:run.name,results},null,2)],{type:'application/json'});
+  const blob=new Blob([JSON.stringify({pack:key,sha256:pack.digest,model:run.name,mode:run.plain?'plain-digits':'structured',results},null,2)],{type:'application/json'});
   const a=el('a','');a.href=URL.createObjectURL(blob);a.download=key+'-scores.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 };
 async function init(){
