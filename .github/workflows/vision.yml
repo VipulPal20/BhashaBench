@@ -1,0 +1,38 @@
+name: Vision benchmark
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  vision:
+    strategy:
+      fail-fast: false
+      matrix:
+        pack: [indic-digits, bharat-invoice]
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    services:
+      ollama:
+        image: ollama/ollama:0.6.8
+        ports:
+          - 11434:11434
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m unittest discover
+      - name: Install vision model
+        run: |
+          curl -fsS --retry 5 --retry-connrefused http://localhost:11434/api/version
+          curl -fsS --retry 2 http://localhost:11434/api/pull -d '{"model":"moondream:1.8b","stream":false}'
+          mkdir reports
+          curl -fsS http://localhost:11434/api/tags > reports/models.json
+          lscpu > reports/cpu.txt
+      - name: Score images
+        shell: bash
+        run: |
+          python -u -m bhashabench run --pack ${{ matrix.pack }} --model ollama:moondream:1.8b --timeout 180 --out reports/results.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.pack }}
+          path: reports/
