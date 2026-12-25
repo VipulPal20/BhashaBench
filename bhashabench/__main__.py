@@ -8,6 +8,7 @@ from statistics import mean
 from time import perf_counter
 
 from . import __version__, baseline, ollama
+from .compare import compare
 from .core import PACKS, grade, load, prompt
 
 
@@ -31,12 +32,18 @@ def main(argv=None):
     commands = parser.add_subparsers(required=True, dest="command")
     check = commands.add_parser("validate", help="Check pack and labels")
     run = commands.add_parser("run", help="Score predictions and save a JSON report")
-    for sub in (check, run):
+    multi = commands.add_parser("compare", help="Evaluate models on the same ordered samples")
+    multi.add_argument("--models", required=True, help="Comma-separated baseline and/or ollama:TAG names")
+    multi.add_argument("--hardware", default="unspecified", help="CPU/GPU and memory description")
+    multi.add_argument("--warmup", action="store_true", help="Repeat the first input once before timing")
+    for sub in (check, run, multi):
         sub.add_argument("--pack", default="hinglish-address", help="Bundled pack name or directory")
     run.add_argument("--model", default="baseline", help="baseline or ollama:MODEL")
-    run.add_argument("--timeout", default=120., type=float)
-    run.add_argument("--min-accuracy", type=float, default=0.)
-    run.add_argument("--out", type=Path, help="New report filename")
+    for sub in (run, multi):
+        sub.add_argument("--timeout", default=120., type=float)
+        sub.add_argument("--min-accuracy", type=float, default=0.)
+        sub.add_argument("--out", type=Path, help="New report filename")
+    multi.set_defaults(out=Path("reports/comparison.json"))
     args = parser.parse_args(argv)
     try:
         folder = PACKS / args.pack
@@ -48,6 +55,8 @@ def main(argv=None):
             return 0
         if not 0 <= args.min_accuracy <= 1 or not 0 < args.timeout < math.inf:
             parser.error("accuracy must be 0..1 and timeout must be finite and positive")
+        if args.command == "compare":
+            return compare(args, folder, spec, rows, digest, evaluate)
         if args.model == "baseline" and folder.resolve() == (PACKS / "hinglish-address").resolve():
             predict = baseline.extract
         elif args.model.startswith("ollama:") and args.model[7:].strip():
