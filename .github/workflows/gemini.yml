@@ -1,0 +1,52 @@
+name: Gemini benchmark
+on:
+  workflow_dispatch:
+    inputs:
+      pack:
+        description: Synthetic pack
+        type: choice
+        options: [hinglish-address, indic-digits, bharat-invoice]
+        default: hinglish-address
+      cases:
+        description: Number of cases
+        type: choice
+        options: ['1', '5', '50']
+        default: '1'
+      unbilled:
+        description: I verified that this key belongs to an unbilled free-tier project
+        type: boolean
+        required: true
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: gemini-benchmark
+  cancel-in-progress: false
+jobs:
+  evaluate:
+    if: inputs.unbilled && github.ref == 'refs/heads/main' && github.event.repository.visibility == 'public'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m unittest discover
+      - name: Score selected samples
+        shell: bash
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          PACK: ${{ inputs.pack }}
+          CASES: ${{ inputs.cases }}
+        run: |
+          case "$PACK" in hinglish-address|indic-digits|bharat-invoice) ;; *) exit 2 ;; esac
+          case "$CASES" in 1|5|50) ;; *) exit 2 ;; esac
+          python -u -m bhashabench run --model gemini:gemini-3.1-flash-lite --pack "$PACK" --limit "$CASES" --out reports/gemini.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gemini-report
+          path: reports/gemini.json
+          retention-days: 1
