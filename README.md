@@ -1,6 +1,6 @@
-# BhashaBench 0.2
+# BhashaBench 0.3
 
-Evaluate structured address extraction on 20 synthetic Hinglish messages. Python 3.10+ with no runtime dependencies. From the extracted project root run
+Evaluate structured address extraction on 150 synthetic cases across three packs. Python 3.10+ with no runtime dependencies. From the extracted project root run
 
     python -m bhashabench validate
     python -m bhashabench run
@@ -11,6 +11,22 @@ With a local Ollama server and an installed model, substitute the exact tag show
     python -m bhashabench run --model ollama:gemma3 --timeout 120 --min-accuracy 0.8
 
 Optional installation with pip install . provides the bhashabench command and requires setuptools at build time. The source commands work offline.
+
+## Vision evaluation
+
+| Pack | Cases | Task |
+| --- | ---: | --- |
+| hinglish-address v2 | 50 | Extract five fields from Hinglish messages, including corrections |
+| indic-digits | 50 | Read 4–8 digits in Latin, Devanagari, Bengali, Gujarati or Tamil script |
+| bharat-invoice | 50 | Extract invoice ID, ISO date and final amount from English or Hindi layouts |
+
+    ollama pull moondream:1.8b
+    python -m bhashabench run --pack indic-digits --model ollama:moondream:1.8b
+    python -m bhashabench run --pack bharat-invoice --model ollama:moondream:1.8b
+
+Alternatively run **Actions → Vision benchmark**. Each pack runs on a separate hosted CPU. Download its artifact for predictions, model digest and CPU details. The images are synthetic font renderings with slight rotation, variable spacing and backgrounds. They do not measure camera or handwriting performance. The original 20 messages are the first 20 rows of the expanded address set. Scores from different pack hashes are not directly comparable.
+
+Image packs declare modality image in pack.json. Each row holds a base64 PNG in image and a reporting group. Only the instruction, input and picture reach the model. Reports omit PNG bytes. The pack hash includes the pictures. Failure counts distinguish malformed responses, blank fields, dropped leading zeros, pattern violations and wrong values. A malformed response counts once. A valid object may contribute several field errors. Group scores count fully correct rows.
 
 ## Compare models
 
@@ -30,7 +46,7 @@ The default comparison report is reports/comparison.json. Choose a fresh --out f
 
 The CLI loads and validates the pack, sends each input without gold labels to the selected predictor, grades the raw answer, then writes a report. The default reports/<pack>-<model>.json is replaced on rerun. Use --out reports/trial1.json to preserve a separate run. Reports include raw input, expected values and raw predictions. Use synthetic or approved public data only.
 
-All five string fields must be present exactly once. Extra or missing fields, wrong types and malformed JSON fail all fields. PINs require exact ASCII digits. Text comparison uses NFC, case folding and whitespace normalization. Punctuation and leading zeros matter. Exact accuracy counts samples passing every field. Field scores use the entire dataset as denominator. Mean latency includes any first model load and excludes scoring. Exit status 0 means completed at or above the threshold, 1 means below it, 2 means configuration or execution failure. Transport failures abort the run.
+All required string fields must be present exactly once. Extra or missing fields, wrong types and malformed JSON fail all fields. PINs require exact ASCII digits. Text comparison uses NFC, case folding and whitespace normalization. Punctuation and leading zeros matter. Exact accuracy counts samples passing every field. Field scores use the entire dataset as denominator. Mean latency includes any first model load and excludes scoring. Exit status 0 means completed at or above the threshold, 1 means below it, 2 means configuration or execution failure. Transport failures abort the run.
 
 The baseline uses simple patterns and a partial state dictionary. Its rules were revised after inspecting these examples. This small development set tests the harness and cannot estimate population accuracy or certify postal deliverability. For example ha06 corrects a previously stated unit. The baseline misses that correction even though it gets the PIN right.
 
@@ -42,5 +58,5 @@ Copy bhashabench/packs/hinglish-address to a new folder. Update pack.json with a
 
 1. v0.1 ships the address pack, offline baseline, local Ollama adapter, JSON reports and CI workflow.
 2. v0.2 adds paired Ollama evaluation, run metadata and manual CPU benchmarking. Collect independently reviewed held-out addresses before comparing model quality.
-3. Add image inputs, synthetic digit and invoice packs, and tests for ambiguous totals and dates.
+3. v0.3 adds image inputs, digit and invoice packs, and automated failure analysis.
 4. Add opt-in cloud adapters, paired regression reports and a public contribution guide before publication.
