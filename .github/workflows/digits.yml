@@ -1,0 +1,43 @@
+name: Plain digit OCR
+on:
+  workflow_dispatch:
+    inputs:
+      cases:
+        description: First five images or the entire pack
+        type: choice
+        options: ['5', '50']
+        default: '5'
+permissions:
+  contents: read
+jobs:
+  digits:
+    if: github.event.repository.visibility == 'public'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    services:
+      ollama:
+        image: ollama/ollama:0.6.8
+        ports:
+          - 11434:11434
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Prepare model
+        run: |
+          curl -fsS --retry 5 --retry-connrefused http://localhost:11434/api/version
+          curl -fsS --retry 2 http://localhost:11434/api/pull -d '{"model":"moondream:1.8b","stream":false}'
+          curl -fsS http://localhost:11434/api/tags
+      - name: Read printed digits
+        shell: bash
+        env:
+          CASES: ${{ inputs.cases }}
+        run: |
+          python -u -m bhashabench run --pack indic-digits --model ollama:moondream:1.8b --plain-digits --limit "$CASES" --timeout 180 --out reports/plain.json | tee -a "$GITHUB_STEP_SUMMARY"
+          python -c "import json;print([(r['id'],r['expected']['digits'],r['raw']) for r in json.load(open('reports/plain.json'))['results']])"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plain-digits
+          path: reports/plain.json
+          retention-days: 1
